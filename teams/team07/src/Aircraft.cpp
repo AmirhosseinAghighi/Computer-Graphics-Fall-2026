@@ -308,7 +308,7 @@ void flyover(GLuint skyline, float seconds) {
         const ModelMatrix view;
         glRotatef(90.f * side, 0, 1, 0);
         const float shift = side == 1 ? -distance * .006f : side == 3 ? distance * .006f : 0;
-        surface::quad(skyline, {-16, horizon, -16}, {32, 0, 0}, {0, 16, 0}, haze, white, 1, 1, shift);
+        surface::quad(skyline, {-16, horizon, -16}, {32, 0, 0}, {0, 16, 0}, haze, white, 1, kSkylineStrip.span, shift, kSkylineStrip.low);
         surface::quad(0, {-16, horizon + 16, -16}, {32, 0, 0}, {0, 11, 0}, V{.065f, .052f, .2f}, graphiteSky);
         surface::quad(0, {-16, -7.35f, -16}, {32, 0, 0}, {0, horizon + 7.35f, 0}, graphiteSky, graphiteSky);
     }
@@ -372,7 +372,7 @@ void drawCabin(GLuint signs, float seconds) {
 
 }  // namespace
 
-void drawAircraft(const glm::vec3& position, GLuint signs, GLuint skyline, float seconds) {
+void drawAircraft(const glm::vec3& position, GLuint signs, GLuint skyline, float seconds, bool cabin) {
     const ModelMatrix airplane;
     glTranslatef(position.x, position.y, position.z);
     const bool riding = seconds >= 0;
@@ -394,7 +394,7 @@ void drawAircraft(const glm::vec3& position, GLuint signs, GLuint skyline, float
         drawGear(2.04f * side, -1.70f, false);
     }
     drawGear(0.0f, 5.17f, true);
-    drawCabin(signs, seconds);
+    if (cabin) drawCabin(signs, seconds);
     if (!riding) drawBoardingStairs();
     glPopAttrib();
 }

@@ -74,17 +74,19 @@ public:
             addTowerColliders(ctx, tower);
         }
         addAircraftColliders(ctx, aircraft_);
-        flightSkyline_ = ctx.loadTexture("assets/skyline.png");
+        headquarters_.init(ctx, headquartersOrigin(towers_.front()));
         reset();
     }
 
     void reset() override {
         aboard_ = false;
         ride_ = -1;
+        headquarters_.reset();
     }
 
     void onKey(int key) override {
         if (key == 'p' && aboard_) ride_ = ride_ < 0 ? 0.f : -1.f;
+        else headquarters_.onKey(key);
     }
 
     void update(const citylab::Frame& frame) override {
@@ -95,11 +97,12 @@ public:
             ride_ += frame.dt;
             if (!aboard_ || ride_ >= kRideDuration) ride_ = -1;
         }
+        headquarters_.update(frame);
     }
 
     void draw(const citylab::Context& ctx) const override {
         if (ride_ >= 0) {
-            drawAircraft(aircraft_, finishes_.signs, flightSkyline_, ride_);
+            drawAircraft(aircraft_, finishes_.signs, finishes_.panoramas, ride_);
             return;
         }
         const auto eye = ctx.frame().cameraPosition;
@@ -109,17 +112,21 @@ public:
             eye.z > -ctx.plot().depth * .5f)
             return;
         drawPlaza(ctx.plot(), towers_.front().position, aircraft_);
+        // Inside the North Tower the other buildings are only glimpsed through windows and the entrance.
+        const glm::vec3 fromNorth = glm::abs(eye - towers_.front().position);
+        const bool inNorthTower = fromNorth.x < kTowerHalfWidth && fromNorth.z < kTowerHalfWidth;
         for (const Tower& tower : towers_) {
-            drawTower(tower, ctx.frame(), finishes_);
+            drawTower(tower, ctx.frame(), finishes_, headquarters_, inNorthTower && !tower.north);
         }
-        drawAircraft(aircraft_, finishes_.signs, flightSkyline_, ride_);
+        // From the office windows the cabin is a row of dark portholes.
+        drawAircraft(aircraft_, finishes_.signs, finishes_.panoramas, ride_, !inNorthTower);
     }
 
 private:
     std::array<Tower, 2> towers_{};
     glm::vec3 aircraft_{0.0f};
     Finishes finishes_;
-    GLuint flightSkyline_{};
+    Headquarters headquarters_;
     bool aboard_{};
     float ride_{-1.f};
 };

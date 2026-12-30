@@ -1,9 +1,12 @@
 #include "Towers.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <vector>
 
 #include "Geometry.h"
+#include "hq/Layout.h"
 
 namespace team07 {
 namespace {
@@ -16,6 +19,7 @@ constexpr float kInner = kHalf - kWall;
 constexpr float kEntryHalf = 1.58f;
 constexpr float kLobbyTop = 3.34f;
 constexpr float kLevelRise = 3.34f;
+constexpr int kHeadquartersLevel = 1;
 constexpr int kLevels = 7;
 constexpr int kSkinStories = 10;
 constexpr int kBays = 18;
@@ -40,6 +44,14 @@ constexpr float kHoleLeft = -6.61f;
 constexpr float kHoleRight = -2.71f;
 constexpr float kHoleBack = -2.68f;
 constexpr float kDeck = 0.19f;
+
+// Quad on a tower facade, with positive depth toward the plaza.
+void faceQuad(float left, float right, float bottom, float top, float depth) {
+    glVertex3f(left, bottom, depth);
+    glVertex3f(right, bottom, depth);
+    glVertex3f(right, top, depth);
+    glVertex3f(left, top, depth);
+}
 
 constexpr float kJambWidth = kHalf - kEntryHalf;
 constexpr float kJambX = (kHalf + kEntryHalf) / 2.0f;
@@ -138,6 +150,15 @@ void drawStairs(float y) {
     }
 }
 
+void lightStairwell(float y, float night) {
+    const GLfloat position[4] = {-1.2f, y + 2.7f, 3.4f, 1}, color[4] = {.95f * night, .66f * night, .40f * night, 1}, fill[4] = {.20f * night, .145f * night, .10f * night, 1};
+    glEnable(GL_LIGHT1);
+    glLightfv(GL_LIGHT1, GL_POSITION, position);
+    glLightfv(GL_LIGHT1, GL_DIFFUSE, color);
+    glLightfv(GL_LIGHT1, GL_AMBIENT, fill);
+    glLightf(GL_LIGHT1, GL_QUADRATIC_ATTENUATION, .05f);
+}
+
 constexpr Block kReception{{2.80f, 0.54f, 3.30f}, {2.93f, 1.08f, 0.88f}};
 
 void drawLobby() {
@@ -151,7 +172,8 @@ void drawLobby() {
     }
 }
 
-void drawInterior(const Tower& tower, const glm::vec3& eye, const Finishes& finishes, double time) {
+void drawInterior(const Tower& tower, const glm::vec3& eye, const Finishes& finishes, const citylab::Frame& frame,
+                  const Headquarters& office, bool useDistantOffice) {
     // The lobby and first floor have open sightlines from the plaza.
     // Inside, keep the current floor and the levels at both stair landings.
     const bool indoors = std::fabs(eye.x) < kHalf && std::fabs(eye.z) < kHalf;
@@ -159,18 +181,26 @@ void drawInterior(const Tower& tower, const glm::vec3& eye, const Finishes& fini
     drawBlock(slab(-kInner, kInner, -kInner, kInner, 0.0f), kStone);
     for (int level = 0; level < kLevels; ++level) {
         const float y = level * kLevelRise;
+        const bool headquarters = tower.north && level == kHeadquartersLevel;
         if (level > 0) {
             for (const Block& part : floorDeck(y)) drawBlock(part, kStone);
         }
         if (std::abs(eyeLevel - level) > 1 || (!indoors && level > kScrantonLevel)) continue;
-        if (level > 0) {
+        if (level > 0 && !headquarters) {  // the office brings its own balustrade
             visitGuards(level, tower.north, drawGuard);
         }
+        // The office lamps spill into the stairwell after dark.
+        const bool spill = tower.north && std::abs(level - kHeadquartersLevel) <= 1;
+        if (spill) lightStairwell(y, 1 - frame.daylight);
         if (level + 1 < kLevels) drawStairs(y);
+        if (spill) glDisable(GL_LIGHT1);
         const ModelMatrix furniture;
         glTranslatef(0.0f, y, 0.0f);
-        if (tower.north) {
-            // Leave all floor space available for future fit-outs.
+        if (headquarters) {
+            if (!indoors || eyeLevel <= level || eye.x < kHoleRight) {
+                office.draw(frame);
+            }
+        } else if (tower.north) {
             glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT | GL_TEXTURE_BIT);
             glDisable(GL_LIGHTING);
             for (float x : {-.85f, 4.7f}) {
@@ -183,9 +213,19 @@ void drawInterior(const Tower& tower, const glm::vec3& eye, const Finishes& fini
         } else if (themed(level)) {
             // Only the open stairwell can reveal a neighbouring interior.
             if (indoors && (level == eyeLevel || (eye.x < -2.1f && std::fabs(eye.y - y - 1.6f) < 3.5f)))
-                drawLevel(finishes, level, time, eye - glm::vec3{0, y, 0});
+                drawLevel(finishes, level, frame.time, eye - glm::vec3{0, y, 0});
         } else if (level == kScrantonLevel) {
-            if (!indoors || eyeLevel <= 1 || eye.x < -2.1f) drawScrantonOffice(tower.scranton);
+            if (useDistantOffice) {
+                // The other tower is glimpsed through two sets of windows across the plaza.
+                drawBlock({{2.45f, 1.36f, -7.76f}, {10.25f, 2.72f, .08f}}, kStone);
+                drawBlock({{2.45f, 2.70f, 0}, {10.24f, .04f, 15.76f}}, kLightMetal);
+                for (float x : {-.13f, 2.6f, 5.36f}) {
+                    drawBlock({{x, .72f, 2.2f}, {1.93f, .08f, 1.00f}}, kOak);
+                    drawBlock({{x, 1.05f, 2.0f}, {.54f, .36f, .07f}}, kGraphite);
+                }
+            } else if (!indoors || eyeLevel <= 1 || eye.x < -2.1f) {
+                drawScrantonOffice(tower.scranton);
+            }
         } else {
             drawLobby();
             glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
@@ -207,22 +247,24 @@ void drawEntrance() {
     drawPaving({0.0f, 0.058f, kHalf + 0.09f}, {3.16f, 1.20f}, kStone);
 }
 
-// Coordinates on one tower face, with positive depth towards the plaza or street.
-void faceQuad(float left, float right, float bottom, float top, float depth) {
-    glVertex3f(left, bottom, depth);
-    glVertex3f(right, bottom, depth);
-    glVertex3f(right, top, depth);
-    glVertex3f(left, top, depth);
-}
-
-void drawFirstFloorFacade(float top, int side) {
+void drawFirstFloorFacade(float top, int side, bool north) {
     constexpr glm::vec3 concrete{0.68f, 0.67f, 0.63f};
     constexpr glm::vec3 sash{0.19f, 0.22f, 0.23f};
-    // The east accounting window ends before the entrance corridor.
-    const std::array<float, 4> centers{side == 1 ? -5.28f : -5.90f, -1.97f, 1.97f, 5.90f};
-    constexpr float halfWindow = 1.29f;
-    constexpr float sill = kLobbyTop + 0.84f;
-    constexpr float lintel = kLobbyTop + 2.24f;
+    struct Opening {
+        float center, half;
+    };
+    std::vector<Opening> openings;
+    if (north) {
+        hq::visitWindows([&](const hq::Window& w) {
+            if (w.side == side) openings.push_back({w.center, w.half});
+        });
+        std::sort(openings.begin(), openings.end(), [](const Opening& a, const Opening& b) { return a.center < b.center; });
+    } else {
+        // The east accounting window ends before the entrance corridor.
+        for (float x : {side == 1 ? -5.28f : -5.90f, -1.97f, 1.97f, 5.90f}) openings.push_back({x, 1.29f});
+    }
+    const float sill = kLobbyTop + (north ? hq::kSill : 0.84f);
+    const float lintel = kLobbyTop + (north ? hq::kLintel : 2.24f);
 
     glNormal3f(0.0f, 0.0f, 1.0f);
     glBegin(GL_QUADS);
@@ -230,9 +272,8 @@ void drawFirstFloorFacade(float top, int side) {
     faceQuad(-kHalf, kHalf, kLobbyTop, sill, 0.0f);
     faceQuad(-kHalf, kHalf, lintel, top, 0.0f);
     float last = -kHalf;
-    for (float x : centers) {
-        const float left = x - halfWindow;
-        const float right = x + halfWindow;
+    for (const Opening& opening : openings) {
+        const float x = opening.center, left = x - opening.half, right = x + opening.half;
         glColor3fv(&concrete.x);
         faceQuad(last, left, sill, lintel, 0.0f);
         glColor3fv(&sash.x);
@@ -274,12 +315,12 @@ void drawFirstFloorFacade(float top, int side) {
     glDepthMask(GL_FALSE);
     glColor4f(0.52f, 0.64f, 0.68f, 0.21f);
     glBegin(GL_QUADS);
-    for (float x : centers) faceQuad(x - halfWindow, x + halfWindow, sill, lintel, -0.045f);
+    for (const Opening& o : openings) faceQuad(o.center - o.half, o.center + o.half, sill, lintel, -0.045f);
     glEnd();
     glPopAttrib();
 }
 
-void drawTowerFace(float roof, int side, float eyeDepth) {
+void drawTowerFace(float roof, int side, float eyeDepth, bool north, bool officeView) {
     const float height = roof - kLobbyTop;
     const float story = height / kSkinStories;
     const float pitch = kSkinWidth / kBays;
@@ -289,11 +330,24 @@ void drawTowerFace(float roof, int side, float eyeDepth) {
 
     constexpr int firstSkinStory = 1;
     const float skinBase = kLobbyTop + firstSkinStory * story;
-    drawFirstFloorFacade(skinBase, side);
+    if (officeView) {
+        glPushAttrib(GL_ENABLE_BIT);
+        glDisable(GL_LIGHTING);
+        glDisable(GL_FOG);
+    }
+    drawFirstFloorFacade(skinBase, side, north);
+    const float opaqueBase = officeView ? (kHeadquartersLevel + 1) * kLevelRise : skinBase;
+    if (officeView) {
+        glBegin(GL_QUADS);
+        glColor3fv(&kGraphite.x);
+        faceQuad(-kHalf, kHalf, skinBase, opaqueBase, 0.0f);
+        glEnd();
+        glPopAttrib();
+    }
     glBegin(GL_QUADS);
     glNormal3f(0.0f, 0.0f, 1.0f);
     glColor3fv(&kGraphite.x);
-    faceQuad(-kHalf, kHalf, skinBase, roof, 0.0f);
+    faceQuad(-kHalf, kHalf, opaqueBase, roof, 0.0f);
     glEnd();
 
     for (const float x : {-kHalf + 0.19f, kHalf - 0.19f}) {
@@ -363,7 +417,19 @@ void drawRoof(float roof, bool north) {
 
 }  // namespace
 
-void drawTower(const Tower& tower, const citylab::Frame& frame, const Finishes& finishes) {
+bool insideHeadquarters(const Tower& tower, const glm::vec3& eye) {
+    const glm::vec3 local = eye - tower.position;
+    const float floor = kHeadquartersLevel * kLevelRise;
+    return tower.north && std::fabs(local.x) < kHalf && std::fabs(local.z) < kHalf &&
+           local.y >= floor && local.y < floor + kLevelRise + .22f;
+}
+
+glm::vec3 headquartersOrigin(const Tower& tower) {
+    return tower.position + glm::vec3{0, kHeadquartersLevel * kLevelRise, 0};
+}
+
+void drawTower(const Tower& tower, const citylab::Frame& frame, const Finishes& finishes,
+               const Headquarters& headquarters, bool useDistantOffice) {
     const ModelMatrix towerFrame;
     glTranslatef(tower.position.x, tower.position.y, tower.position.z);
     const float roof = tower.north ? kNorthRoof : kSouthRoof;
@@ -371,10 +437,11 @@ void drawTower(const Tower& tower, const citylab::Frame& frame, const Finishes& 
     for (const Block& wall : kLobbyWalls) drawBlock(wall, lobbyFinish);
     drawEntrance();
     const glm::vec3 eye = frame.cameraPosition - tower.position;
-    drawInterior(tower, eye, finishes, frame.time);
+    drawInterior(tower, eye, finishes, frame, headquarters, useDistantOffice);
     const std::array<float, 4> eyeDepth{eye.z, eye.x, -eye.z, -eye.x};
+    const bool officeView = insideHeadquarters(tower, frame.cameraPosition);
     for (int side = 0; side < 4; ++side) {
-        drawTowerFace(roof, side, eyeDepth[side]);
+        drawTowerFace(roof, side, eyeDepth[side], tower.north, officeView);
     }
     if (!tower.north) drawScrantonEntrance(tower.scranton, kHalf);
     drawRoof(roof, tower.north);
@@ -409,10 +476,15 @@ void addTowerColliders(citylab::Context& ctx, const Tower& tower) {
             }
         }
         if (level + 1 < kLevels) {
-            addBlockCollider(ctx, origin, turnDeck(y));
+            // The half landing also carries the last two treads of the first flight, which end level with it.
+            Block landing = turnDeck(y);
+            const float reach = 2 * kTread - .045f;
+            landing.size.z += reach;
+            landing.center.z += reach / 2;
+            addBlockCollider(ctx, origin, landing);
             for (bool returning : {false, true}) {
                 // Two treads rise 0.4175 m, within the camera's 0.45 m step.
-                for (int i = 1; i < kSteps; i += 2) {
+                for (int i = 1; i < (returning ? kSteps : kSteps - 2); i += 2) {
                     Block pair = stairStep(y, returning, i);
                     pair.center.z += (returning ? -0.5f : 0.5f) * kTread;
                     pair.size.z *= 2;
@@ -420,9 +492,10 @@ void addTowerColliders(citylab::Context& ctx, const Tower& tower) {
                 }
             }
         }
-        if (tower.north) continue;
         const glm::vec3 floorOrigin = origin + glm::vec3{0.0f, y, 0.0f};
-        if (level == kScrantonLevel)
+        if (tower.north) {
+            continue;  // the office on the first floor registers its own
+        } else if (level == kScrantonLevel)
             addScrantonColliders(ctx, tower.scranton, floorOrigin);
         else if (themed(level))
             addLevelColliders(ctx, level, floorOrigin);

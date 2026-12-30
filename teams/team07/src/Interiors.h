@@ -6,10 +6,16 @@
 namespace team07 {
 
 struct Finishes {
-    GLuint signs{}, moon{}, district{}, wallpaper{}, panels{}, lights{}, concrete{};
+    GLuint signs{}, panoramas{}, wallpaper{}, panels{}, lights{}, concrete{};
     GLuint carpet{}, wood{}, ceiling{}, marble{}, code{};
     void init(citylab::Context& ctx, const ScrantonOffice& office);
 };
+
+// panoramas.png stacks three horizontally repeating strips: v range of each.
+struct Strip {
+    float low, span;
+};
+inline constexpr Strip kMoonStrip{0.7075f, 0.3125f}, kDistrictStrip{0.4228f, 0.3110f}, kSkylineStrip{0.0010f, 0.4195f};
 
 inline constexpr float kPodium = 2.94f;
 inline constexpr float kPlazaFront = 36.0f;

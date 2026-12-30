@@ -302,8 +302,7 @@ void Finishes::init(citylab::Context& ctx, const ScrantonOffice& office) {
     marble = ctx.loadTexture("assets/onyx.png");
     code = ctx.loadTexture("assets/stream.png");
     signs = ctx.loadTexture("assets/levels.png");
-    moon = ctx.loadTexture("assets/moonrise.png");
-    district = ctx.loadTexture("assets/neon-district.png");
+    panoramas = ctx.loadTexture("assets/panoramas.png");
     wallpaper = pattern(ctx, Pattern::Paper);
     panels = pattern(ctx, Pattern::Panel);
     lights = pattern(ctx, Pattern::Ceiling);

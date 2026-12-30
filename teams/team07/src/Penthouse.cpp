@@ -68,7 +68,8 @@ void vista(const Finishes& f, V eye, float time, bool side) {
     // foreground towers. Both layers stay within the window opening.
     const float offset = std::clamp(((side ? eye.z : eye.x) - center) / w, -.62f, .62f);
     if (!side) {
-        quad(f.moon, origin, u, v, white, white, .90f, .775f, .05f - .06f * offset, .104f - (eye.y - 1.6f) * .017f);
+        quad(f.panoramas, origin, u, v, white, white, .90f, .775f * kMoonStrip.span, .05f - .06f * offset,
+             kMoonStrip.low + kMoonStrip.span * std::max(.09f, .104f - (eye.y - 1.6f) * .017f));
     } else {
         quad(0, origin, u, {0, 1.16f, 0}, V{.59f, .24f, .62f}, V{.19f, .39f, .58f});
         quad(0, origin + V{0, 1.16f, 0}, u, {0, 1.74f, 0}, V{.19f, .39f, .58f}, V{.045f, .055f, .19f});
@@ -76,8 +77,8 @@ void vista(const Finishes& f, V eye, float time, bool side) {
     glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    quad(f.district, origin + V{0, 0, .026f}, u, v, white, white, side ? 1.18f : 1.f, 1,
-         (side ? .47f : 0) - offset * .29f, .008f);
+    quad(f.panoramas, origin + V{0, 0, .026f}, u, v, white, white, side ? 1.18f : 1.f, kDistrictStrip.span,
+         (side ? .47f : 0) - offset * .29f, kDistrictStrip.low);
     glPopAttrib();
     for (int i = 0; i < 6; i++) {
         const float k = std::fmod(.235f * i + time * (.023f + i * .006f), 1.f);
